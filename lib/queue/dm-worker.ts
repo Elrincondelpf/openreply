@@ -1518,6 +1518,40 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
       matchedKeyword: matchResult.matchedKeyword,
     };
 
+    // A DM-triggered campaign replies to each person once. Without this, a
+    // later message that happens to contain a keyword ("I want to jump
+    // higher" after the jump guide's follow-up asks why) sends the same
+    // reply again.
+    const alreadyRepliedToSender = await prisma.dmLog.findFirst({
+      where: {
+        automationId: automation.id,
+        commenterId: senderId,
+        commentId: { startsWith: "dm:" },
+        status: "SENT",
+      },
+      select: { id: true },
+    });
+    if (alreadyRepliedToSender) {
+      await prisma.dmLog.upsert({
+        where: {
+          automationId_commentId: {
+            automationId: automation.id,
+            commentId: dedupeId,
+          },
+        },
+        create: {
+          ...logBase,
+          status: "SKIPPED_DEDUP",
+          errorMessage: "This person already received this campaign by DM",
+        },
+        update: {
+          status: "SKIPPED_DEDUP",
+          errorMessage: "This person already received this campaign by DM",
+        },
+      });
+      continue;
+    }
+
     if (!hasInstagramCredentials(automation.instagramAccount)) {
       await prisma.dmLog.upsert({
         where: {

@@ -1445,6 +1445,34 @@ describe("DM Worker — DM keyword trigger", () => {
     expect(mockSendPrivateReply).not.toHaveBeenCalled();
   });
 
+  it("should not reply again to someone this campaign already answered by DM", async () => {
+    mockPrisma.dmLog.findFirst.mockImplementation(
+      async (args: { where?: { status?: string; commenterId?: string } } = {}) =>
+        args.where?.status === "SENT" && args.where?.commenterId === "commenter_999"
+          ? { id: "log_earlier" }
+          : null
+    );
+
+    const processor = getProcessor();
+    await processor(
+      createMockMessageJob({ messageId: "mid_later", messageText: "I want the LINK again" })
+    );
+
+    expect(mockSendDirectMessage).not.toHaveBeenCalled();
+    expect(mockSendDirectMessageWithLinkButton).not.toHaveBeenCalled();
+    expect(mockPrisma.dmLog.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          automationId_commentId: {
+            automationId: "auto_789",
+            commentId: "dm:mid_later",
+          },
+        },
+        create: expect.objectContaining({ status: "SKIPPED_DEDUP" }),
+      })
+    );
+  });
+
   it("should not reply when the DM text matches no keyword", async () => {
     mockMatchKeywords.mockReturnValue({ matched: false, matchedKeyword: null });
 
