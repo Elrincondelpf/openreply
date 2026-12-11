@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db/client';
 import { getDMQueue, MESSAGE_JOB_NAME, POSTBACK_JOB_NAME } from '@/lib/queue/client';
+import { getDmReplyDelayMs } from '@/lib/queue/dm-reply-delay';
 import { parseCommentEvents, parseMessageEvents, parsePostbackEvents, parseReadEvents } from '@/lib/meta/webhook';
 import { Prisma, type InstagramProvider } from '@/app/generated/prisma/client';
 
@@ -110,6 +111,7 @@ export async function processInstagramWebhook({ payload: incoming, provider, wor
           senderId: event.senderId,
         },
         {
+          delay: getDmReplyDelayMs(),
           // Message ids can contain characters BullMQ rejects in a job id (":"
           // in particular). base64url encodes into exactly the allowed alphabet
           // and stays injective — substituting invalid characters would let two
